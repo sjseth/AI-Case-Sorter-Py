@@ -443,6 +443,15 @@ changes how a run behaves:
   ending it: the machine waits for brass on the feed sensor and picks back up
   by itself when you refill the hopper. Press **Stop** to end the run.
 
+### Empty pockets
+
+If a case is missing from the pocket, the model still has to pick one of its
+classes, often **UPSIDE DOWN**. To have the sorter ignore such frames, train
+your own model with a class named **EMPTY** (any capitalisation) and label
+images of the empty pocket with it. When the model predicts EMPTY, the wheel
+advances but nothing is counted, stored as a run image, queued as feedback or
+shown in the history. Models without an EMPTY class behave as before.
+
 ### Start, Stop, and Manual feed
 
 The strip at the foot of the page, with the green **Start** at the far

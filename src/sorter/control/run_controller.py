@@ -19,6 +19,7 @@ from ..data.repository import ModelRepo, SortRunRepo
 from ..hardware import image_proc, serial_broker
 from ..ml import classifier
 from ..training.dataset import save_training_image
+from . import catch_all
 from .catch_all import classify_reason
 from .events import EventBus
 
@@ -685,13 +686,21 @@ class RunController:
             result["parent"] = self._parent_label(label)
             result["confidence"] = confidence
 
-            # Floor → auto-select → package/plain routing (see _resolve_destination).
-            dest = self._resolve_destination(label, confidence)
+            # An EMPTY pocket is not a case: no routing, tally, image or feedback.
+            # The wheel still advances, with the arm left on slot 0.
+            empty = catch_all.is_empty_label(label)
+            if empty:
+                dest = Destination(0, True, False, catch_all.EMPTY_POCKET)
+                result["empty"] = True
+            else:
+                # Floor → auto-select → package/plain routing (see _resolve_destination).
+                dest = self._resolve_destination(label, confidence)
             slot, above_floor = dest.slot, dest.above_floor
             self._apply_destination(result, dest)
-            self._maybe_store_run_image(cropped, label, above_floor)
-            # Continuous run: wish-list capture is in play (see _loop).
-            self._maybe_capture_feedback(cropped, label, confidence, wish_list=True)
+            if not empty:
+                self._maybe_store_run_image(cropped, label, above_floor)
+                # Continuous run: wish-list capture is in play (see _loop).
+                self._maybe_capture_feedback(cropped, label, confidence, wish_list=True)
             # Track the latest classification so a follow-up Manual feed or
             # the next continuous-run prime can route the case still queued
             # at position 5 instead of defaulting back to 0.
@@ -706,7 +715,8 @@ class RunController:
                     "reason": dest.reason,
                 },
             )
-            self._post_history(result)
+            if not empty:
+                self._post_history(result)
 
             if flush_prev is not None:
                 self.bus.post("run/status", f"Flushing to slot {slot}…")
@@ -737,6 +747,9 @@ class RunController:
                 if outcome != serial_broker.SORT_DONE:
                     result["error"] = self._board_error("Sort timeout")
                     return result
+            if empty:
+                # Wheel advanced; nothing dropped, so nothing to count (ok stays False).
+                return result
             # Tally the batch only once the case has physically dropped.
             self._commit_package_count(slot, label, above_floor)
 
@@ -820,6 +833,13 @@ class RunController:
             result["label"] = label
             result["parent"] = self._parent_label(label)
             result["confidence"] = confidence
+            if catch_all.is_empty_label(label):
+                # An EMPTY pocket is not a case: nothing counted, stored or queued.
+                result["empty"] = True
+                self._apply_destination(result, Destination(0, True, False, catch_all.EMPTY_POCKET))
+                self._last_classified_slot = 0
+                self.bus.post("run/result", result)
+                return result
             dest = self._resolve_destination(label, confidence)
             slot, above_floor = dest.slot, dest.above_floor
             self._apply_destination(result, dest)
