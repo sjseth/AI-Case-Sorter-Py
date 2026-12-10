@@ -77,7 +77,7 @@
     {
       matchManagers: ["github-actions"],
       matchDepTypes: ["uses-with"],
-      rangeStrategy: "preserve",
+      rangeStrategy: "replace",
     },
 
     // =====================================================
