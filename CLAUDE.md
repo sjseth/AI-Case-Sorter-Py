@@ -549,6 +549,13 @@ between them from the Sort page's template dropdown.
   `special` (unassigned label in `CATCH_ALL_LABELS`, case-insensitive;
   `"upside down"` is a normal trained class), `batch_full` (package-mode
   halt). The reason rides `run/result`, `run/classified` and `run/history`.
+  **An EMPTY prediction is not a case** (`catch_all.is_empty_label`, label
+  `EMPTY`, case-insensitive, trimmed — #205): `run_once` and `cycle_once` skip
+  routing, the tally (`ok` stays False, `empty: True`, reason `empty`), run-image
+  storage, feedback capture and history, and `run_once` still sends
+  `sort_and_move(0)` so the wheel advances. It is a trained class the user
+  adds; there is deliberately no brightness rule (a dirty real case reads darker
+  than an empty pocket).
   One DEBUG line per case, after routing, in `run_once` and `cycle_once`:
   `case: label=%r parent=%r confidence=%.1f slot=%d reason=%s above_floor=%s`.
   `SortRunRepo` records the same facts: `start()` opens a row, `_loop`'s

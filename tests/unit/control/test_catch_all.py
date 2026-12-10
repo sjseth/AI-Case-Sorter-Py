@@ -232,3 +232,11 @@ def test_reset_clears_totals_and_buckets() -> None:
     assert tally.catch_all_total == 0
     assert tally.top() == []
     assert tally.other() == (0, 0)
+
+
+def test_is_empty_label_matches_any_case_and_trims() -> None:
+    from sorter.control.catch_all import is_empty_label
+
+    assert is_empty_label("EMPTY") and is_empty_label("  Empty ")
+    assert not is_empty_label("") and not is_empty_label(None)
+    assert not is_empty_label("UPSIDE DOWN") and not is_empty_label("empty pocket")

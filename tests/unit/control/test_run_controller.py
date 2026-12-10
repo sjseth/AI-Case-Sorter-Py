@@ -894,3 +894,65 @@ def test_a_cycle_error_logs_that_the_case_was_not_recorded(tmp_path, caplog) -> 
     assert "uncounted" in caplog.text
     # The loop is what stops the run. run_once itself only reports the error.
     assert result["slot"] is None
+
+
+# ----- EMPTY pocket (#205) ----------------------------------------------------
+
+
+def test_run_once_does_not_count_store_or_queue_an_empty_pocket(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CASESORTER_DATA_DIR", str(tmp_path / "data"))
+    ctrl, cfg, db = _make_controller(tmp_path)
+    from sorter.data.repository import SettingsRepo
+
+    mid = _enable_feedback(db, floor=95)
+    cfg.set_run_store_images("all")
+    posted: list[str] = []
+    for topic in ("run/history", "feedback/queued"):
+        ctrl.bus.subscribe(topic, lambda _p, t=topic: posted.append(t))
+    ctrl._last_classified_slot = 3
+
+    with patch("sorter.ml.classifier.classify_active", return_value=(" Empty ", 40)):
+        result = ctrl.run_once()
+    ctrl.bus.drain()
+
+    assert result["ok"] is False  # the UI counts only ok results
+    assert result["error"] is None
+    assert result["empty"] is True
+    assert result["slot"] == 0
+    assert result["reason"] == "empty"
+    assert ctrl._last_classified_slot == 0, "the wheel advanced with nothing to drop"
+    assert _run_image_files(SettingsRepo(db).get_active_model_id()) == []
+    assert _feedback(ctrl).count_pending(mid) == 0
+    assert posted == []
+    assert ctrl._package_counts == {}
+    assert db.execute("SELECT COUNT(*) AS n FROM sort_run_counts").fetchone()["n"] == 0
+
+
+def test_run_once_still_advances_the_wheel_for_an_empty_pocket(tmp_path) -> None:
+    ctrl, _, _ = _make_controller(tmp_path)
+    sent: list[int] = []
+    real = ctrl.broker.sort_and_move_watched
+
+    def spy(slot, timeout):
+        sent.append(slot)
+        return real(slot, timeout)
+
+    ctrl.broker.sort_and_move_watched = spy
+    with patch("sorter.ml.classifier.classify_active", return_value=("EMPTY", 99)):
+        result = ctrl.run_once()
+    assert sent == [0]
+    assert result["empty"] is True
+
+
+def test_cycle_once_does_not_count_an_empty_pocket(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CASESORTER_DATA_DIR", str(tmp_path / "data"))
+    ctrl, cfg, db = _make_controller(tmp_path)
+    from sorter.data.repository import SettingsRepo
+
+    cfg.set_run_store_images("all")
+    with patch("sorter.ml.classifier.classify_active", return_value=("empty", 99)):
+        result = ctrl.cycle_once()
+    assert result["ok"] is False
+    assert result["error"] is None
+    assert result["empty"] is True
+    assert _run_image_files(SettingsRepo(db).get_active_model_id()) == []

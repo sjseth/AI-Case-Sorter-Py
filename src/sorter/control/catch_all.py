@@ -18,8 +18,9 @@ UNASSIGNED = "unassigned"  # known headstamp whose slot is 0
 UNKNOWN = "unknown"  # empty label, or not one of the model's headstamps
 SPECIAL = "special"  # unassigned label in CATCH_ALL_LABELS
 BATCH_FULL = "batch_full"  # package mode: every configured slot is full
+EMPTY_POCKET = "empty"  # the model saw no case; never counted or routed
 
-REASONS = (ROUTED, BELOW_FLOOR, UNASSIGNED, UNKNOWN, SPECIAL, BATCH_FULL)
+REASONS = (ROUTED, BELOW_FLOOR, UNASSIGNED, UNKNOWN, SPECIAL, BATCH_FULL, EMPTY_POCKET)
 
 # A bin fixes these and nothing else. Below floor, upside down, and a full
 # batch still land in slot 0 after the headstamp is given a slot.
@@ -29,6 +30,11 @@ FIXED_BY_ASSIGNMENT = frozenset({UNASSIGNED, UNKNOWN})
 # case-insensitively against the classifier's label. "UPSIDE DOWN" is a
 # normal class, not an error.
 CATCH_ALL_LABELS = ("upside down",)
+
+# The class a model is trained with for "no case in the pocket". A prediction
+# of it is matched case-insensitively and is not a case: the run loop neither
+# counts, stores nor routes it, it only advances the wheel.
+EMPTY_LABEL = "empty"
 
 # Tally key when a catch-all case has neither a parent nor a label.
 EMPTY_KEY = "(empty)"
@@ -41,6 +47,7 @@ REASON_LABELS = {
     UNKNOWN: "Unknown",
     SPECIAL: "Upside down",
     BATCH_FULL: "Batch full",
+    EMPTY_POCKET: "Empty pocket",
 }
 
 _CATCH_ALL_FOLDED = {name.casefold() for name in CATCH_ALL_LABELS}
@@ -49,6 +56,11 @@ _CATCH_ALL_FOLDED = {name.casefold() for name in CATCH_ALL_LABELS}
 def is_special_label(label: str) -> bool:
     """True when ``label`` is one of :data:`CATCH_ALL_LABELS` (any case)."""
     return (label or "").strip().casefold() in _CATCH_ALL_FOLDED
+
+
+def is_empty_label(label: str | None) -> bool:
+    """True when ``label`` is the :data:`EMPTY_LABEL` class (any case)."""
+    return (label or "").strip().casefold() == EMPTY_LABEL
 
 
 def classify_reason(
