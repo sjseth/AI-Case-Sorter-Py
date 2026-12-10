@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 from sorter.ui.palettes import BUILTIN_THEMES
-from sorter.ui.theme import GROUPBOX_TOP_MARGIN, INDICATOR_SIZE, build_stylesheet
+from sorter.ui.theme import GROUPBOX_TOP_MARGIN, INDICATOR_SIZE, SPIN_ARROW_HEIGHT, build_stylesheet
 
 
 def block(qss: str, selector: str) -> str:
@@ -355,6 +355,15 @@ def test_spinbox_arrows_step_the_value_under_every_style(qapp, name: str) -> Non
                 target, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, target.mapFrom(spin, centre)
             )
             assert spin.value() == expected, f"{name} / {style_name}: {label} click hit {type(target).__name__}"
+
+            # A target the size of the glyph is the "tiny dots" of #177: the
+            # button must be well clear of the arrow it carries, measured
+            # against the font rather than a pixel constant.
+            rect = spin.style().subControlRect(QStyle.ComplexControl.CC_SpinBox, opt, control, spin)
+            if style_name != "side-by-side":
+                assert rect.width() >= spin.fontMetrics().height(), f"{name} / {style_name}: {label} button too narrow"
+                assert rect.width() >= 2 * SPIN_ARROW_HEIGHT
+                assert rect.height() >= SPIN_ARROW_HEIGHT * 2
 
         spin.hide()
         spin.deleteLater()

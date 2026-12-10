@@ -8,7 +8,13 @@ Key roles are documented in ``ui/palettes.py``'s ``_DARK`` dict.
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor
+import atexit
+import shutil
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF
 
 # A QGroupBox's frame starts this far below its top edge — the title sits in
 # that margin. A splitter dividing two group boxes offsets its handle by the
@@ -20,8 +26,41 @@ GROUPBOX_TOP_MARGIN = 10
 # box, large enough to read as a control.
 INDICATOR_SIZE = 14
 
-# A spinbox's up/down buttons, stacked at the right edge, in px.
-SPIN_BUTTON_WIDTH = 16
+# A spinbox's up/down buttons, stacked at the right edge, in px. The glyph is
+# drawn by `_spin_arrow` because a styled button has no arrow of its own to
+# fall back on (#177: Windows 11 painted dots).
+SPIN_BUTTON_WIDTH = 24
+SPIN_ARROW_WIDTH = 10
+SPIN_ARROW_HEIGHT = 6
+
+_arrow_dir: Path | None = None
+
+
+def _spin_arrow(color: str, up: bool) -> str:
+    """Path of a filled triangle PNG in `color`, rendered once per colour.
+
+    QSS can only point at a file, so the palette colour is baked into a small
+    image in a per-process temp directory.
+    """
+    global _arrow_dir
+    if _arrow_dir is None:
+        _arrow_dir = Path(tempfile.mkdtemp(prefix="sorter-arrows-"))
+        atexit.register(shutil.rmtree, _arrow_dir, True)
+    path = _arrow_dir / f"{'up' if up else 'down'}-{color.lstrip('#')}.png"
+    if not path.exists():
+        w, h = SPIN_ARROW_WIDTH, SPIN_ARROW_HEIGHT
+        img = QImage(w, h, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        tip, base = (0, h) if up else (h, 0)
+        painter = QPainter(img)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(0, 0, 0, 0))
+        painter.setBrush(QColor(color))
+        painter.drawPolygon(QPolygonF([QPointF(0, base), QPointF(w, base), QPointF(w / 2, tip)]))
+        painter.end()
+        img.save(str(path))
+    return path.as_posix()
+
 
 # Only these roles are read, so a palette that is missing one (a hand-edited
 # settings row) falls back rather than raising mid-stylesheet.
@@ -476,11 +515,35 @@ QSpinBox::up-button, QDoubleSpinBox::up-button {{
     subcontrol-origin: border;
     subcontrol-position: top right;
     width: {SPIN_BUTTON_WIDTH}px;
+    background-color: {c["bg_card"]};
+    border-left: 1px solid {c["border"]};
+    border-top-right-radius: 3px;
 }}
 QSpinBox::down-button, QDoubleSpinBox::down-button {{
     subcontrol-origin: border;
     subcontrol-position: bottom right;
     width: {SPIN_BUTTON_WIDTH}px;
+    background-color: {c["bg_card"]};
+    border-left: 1px solid {c["border"]};
+    border-bottom-right-radius: 3px;
+}}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
+    background-color: {c["bg_card_hover"]};
+}}
+QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed,
+QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed {{
+    background-color: {c["bg_card_sel"]};
+}}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+    image: url({_spin_arrow(c["text"], True)});
+    width: {SPIN_ARROW_WIDTH}px;
+    height: {SPIN_ARROW_HEIGHT}px;
+}}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+    image: url({_spin_arrow(c["text"], False)});
+    width: {SPIN_ARROW_WIDTH}px;
+    height: {SPIN_ARROW_HEIGHT}px;
 }}
 
 QLabel#mutedLabel {{ color: {c["text_muted"]}; }}
